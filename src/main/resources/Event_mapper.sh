@@ -1525,6 +1525,10 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);
 .st{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:4px;background:var(--bg);white-space:nowrap}
 .lvl{white-space:nowrap}.lvl.lv-ERROR,.lvl.lv-ERROR b{color:var(--warn)}.lvl.lv-WARN,.lvl.lv-WARN b{color:var(--ev)}
 .lfiles{margin:10px 0 0}.lfiles summary{cursor:pointer}
+th.hsort{cursor:pointer;user-select:none}th.hsort:hover{color:var(--acc);text-decoration:underline}th.hsort.on{color:var(--acc)}
+.lsec>summary{cursor:pointer;list-style:none}.lsec>summary::-webkit-details-marker{display:none}
+.lsec>summary h3{display:inline-block}.lsec>summary h3:before{content:'▸';display:inline-block;width:14px}.lsec[open]>summary h3:before{content:'▾'}
+.wip{font-size:10px;font-weight:600;letter-spacing:.04em;border-radius:4px;padding:1px 6px;margin-left:8px;color:#b26a00;border:1px solid currentColor;vertical-align:1px}
 .ltab,.ftab{display:block;overflow-x:auto}.ltab>tbody,.ftab>tbody{display:table;width:100%}
 .row.lrow{display:inline-flex;flex-wrap:wrap;gap:2px 8px}
 .lpct{font-size:11px;font-weight:700;color:var(--acc)}.cin{font-size:11px;color:var(--ep)}.cout{font-size:11px;color:var(--warn)}
@@ -2108,18 +2112,25 @@ function drawFlow(id){flowSel=id;dir='fwd';const n=N.get(id),f=flows().find(x=>x
 // and reply "<<" under one tag), message patterns of the levels in LOG_PATTERN_LEVELS, LOG_RULES.
 if(HASLOGS)$('#tLogs').hidden=false;
 $('#tLogs').onclick=()=>{setView('logs');drawLogs();};
-let logQ='',logSort='n';
+let logQ='',logSort='n',logDesc=true;
 const EVBYVAL=new Map();for(const n of DATA.nodes)if(n.kind==='event'&&n.value!=null&&!n.unres&&!EVBYVAL.has(n.value))EVBYVAL.set(n.value,n);
 // the event of a hop (by address) and its handler in the receiver class, if the map has them
 function hopMap(h){const ev=EVBYVAL.get(h.a);if(!ev)return{ev:null,hd:null};
  const hd=(OUT.get(ev.id)||[]).map(e=>N.get(e.id)).find(m=>m&&simpleCls(m.cls)===h.to)||null;return{ev,hd};}
 function logLoc(i,l){const f=HASLOGS&&LOGS.files[i-1];return f?`<span class="lnk" title="${esc(f.file)}:${l}">${wb(f.file.split('/').pop()+':'+l)}</span>`:'';}
 const fmtMs=v=>v<1000?Math.round(v)+' ms':(v/1000).toFixed(v<10000?2:1)+' s';
+// Logs tab sections fold; their open/closed state survives redraws (filter, sort, threshold)
+const LOPEN={};
+const lsec=k=>`<details class="section lsec" data-sec="${k}"${LOPEN[k]?' open':''}><summary>`;
+// hops table: click a column title to sort by it, again to reverse. [value, numeric]
+const HOPSORT={a:[h=>h.a],to:[h=>(h.from||'')+' '+h.to],n:[h=>h.n,1],rep:[h=>h.replied,1],avg:[h=>h.msN?h.ms/h.msN:0,1],
+ max:[h=>h.msN?h.max:0,1],err:[h=>h.err,1],nr:[h=>h.noReply,1],first:[h=>h.t1||'']};
 function drawLogs(){const L=LOGS,mb=L.files.reduce((a,f)=>a+f.bytes,0)/1048576;
  const toks=logQ.toLowerCase().split(/\s+/).filter(Boolean);
  const hops=L.hops.filter(h=>toks.every(t=>(h.a+' '+h.from+' '+h.to).toLowerCase().includes(t)));
- const key={n:h=>h.n,err:h=>h.err+h.noReply,avg:h=>h.msN?h.ms/h.msN:0,max:h=>h.max}[logSort];
- hops.sort(key?(a,b)=>key(b)-key(a)||a.a.localeCompare(b.a):(a,b)=>a.a.localeCompare(b.a)||a.to.localeCompare(b.to));
+ const [key,num]=HOPSORT[logSort]||HOPSORT.n,dir=logDesc?-1:1;
+ hops.sort((x,y)=>dir*(num?key(x)-key(y):String(key(x)).localeCompare(String(key(y))))||x.a.localeCompare(y.a)||x.to.localeCompare(y.to));
+ const th=(k,t,cls,tip)=>`<th class="hsort${cls?' '+cls:''}${k===logSort?' on':''}" data-k="${k}" title="${tip?tip+' · ':''}Click to sort">${t}${k===logSort?(logDesc?' ▾':' ▴'):''}</th>`;
  const never=[...EVBYVAL.values()].filter(n=>!HOPA.has(n.value)).sort((a,b)=>a.label.localeCompare(b.label));
  const outside=new Set(L.hops.filter(h=>!EVBYVAL.has(h.a)).map(h=>h.a));
  const hopRow=h=>{const {ev,hd}=hopMap(h),st=Object.entries(h.st).map(([s,c])=>`<span class="st${/^2/.test(s)?'':' bad'}" title="${fmtN(c)} replies with status ${esc(s)}">${esc(s)}${Object.keys(h.st).length>1?' ×'+fmtN(c):''}</span>`).join(' ');
@@ -2134,26 +2145,28 @@ function drawLogs(){const L=LOGS,mb=L.files.reduce((a,f)=>a+f.bytes,0)/1048576;
  $('#detail').innerHTML=`<div class="title"><h2>Logs</h2><span class="sub">${L.files.length} file${L.files.length>1?'s':''} · ${mb<10?mb.toFixed(1):Math.round(mb)} MB · ${fmtN(L.lines)} lines · ${fmtN(L.records)} records${L.first?` · ${esc(L.first)} → ${esc(L.last)}`:''}</span></div>
  <div class="fstats">${lvls.map(([l,c])=>`<span class="lvl lv-${esc(l)}"><b>${fmtN(c)}</b> ${esc(l)}</span>`).join('')}${Object.entries(L.tags).map(([t,c])=>`<span title="Lines with a [${esc(t)}-…] tag"><b>${fmtN(c)}</b> [${esc(t)}]</span>`).join('')}</div>
  <details class="lfiles"><summary class="sub">Files read</summary><table>${L.files.map(f=>`<tr><td><code>${esc(f.file)}</code></td><td class="num">${fmtN(f.lines)} lines</td><td class="num">${(f.bytes/1048576).toFixed(1)} MB</td></tr>`).join('')}</table></details>
- <div class="section"><h3>Hops on the event bus (${hops.length===L.hops.length?fmtN(L.hops.length):fmtN(hops.length)+' of '+fmtN(L.hops.length)})</h3>
+ ${lsec('hops')}<h3>Hops on the event bus (${hops.length===L.hops.length?fmtN(L.hops.length):fmtN(hops.length)+' of '+fmtN(L.hops.length)})</h3></summary>
  <div class="help">One row per address and sender → receiver: how many requests, their replies, how long they took. Addresses are joined to the map's events by value, receivers to handler classes.</div>
- ${L.hops.length?`<div class="toolbar"><input id="lq" class="fin" placeholder="Filter address, sender, receiver…" value="${esc(logQ)}" autocomplete="off">
- <span class="sub">sort by</span><select id="lsort">${[['n','calls'],['err','errors'],['avg','average time'],['max','max time'],['a','address']].map(([v,t])=>`<option value="${v}" ${v===logSort?'selected':''}>${t}</option>`).join('')}</select></div>
- <table class="ltab"><tr><th>Address</th><th>Sender → receiver</th><th class="num">Calls</th><th>Replies</th><th class="num">Avg</th><th class="num">Max</th><th class="num">Errors</th><th class="num" title="Requests with no reply in the logs">No reply</th><th>First seen</th></tr>
+ ${L.hops.length?`<div class="toolbar"><input id="lq" class="fin" placeholder="Filter address, sender, receiver…" value="${esc(logQ)}" autocomplete="off"></div>
+ <table class="ltab"><tr>${th('a','Address')}${th('to','Sender → receiver')}${th('n','Calls','num')}${th('rep','Replies','','Requests that got a reply')}${th('avg','Avg','num')}${th('max','Max','num')}${th('err','Errors','num')}${th('nr','No reply','num','Requests with no reply in the logs')}${th('first','First seen')}</tr>
  ${hops.slice(0,500).map(hopRow).join('')}</table>${hops.length>500?`<div class="sub">showing 500 of ${fmtN(hops.length)}: filter to narrow</div>`:''}
  ${L.orphans?`<div class="help">${fmtN(L.orphans)} replies had no request in the logs read (it was in an older file).</div>`:''}`
- :'<div class="sub">No hop found. If the logs have some, check LOG_IDS, LOG_REQUEST and LOG_REPLY in the CONFIG of the script.</div>'}</div>
+ :'<div class="sub">No hop found. If the logs have some, check LOG_IDS, LOG_REQUEST and LOG_REPLY in the CONFIG of the script.</div>'}</details>
  ${L.hops.length?lifeHtml(L):''}
- ${L.hops.length?`<div class="section"><h3>Events never seen in the logs (${never.length})</h3><div class="help">No hop in the logs read has their value as address. Unused, or not used during the period the logs cover.</div>
- ${never.length?`<table>${never.map(n=>`<tr><td><span class="row">${ic(n)}<span class="nm" data-id="${esc(n.id)}">${nameHtml(n)}</span></span></td><td><code>${esc(n.value)}</code></td><td>${n.file?link(n.file,n.abs,n.line):''}</td></tr>`).join('')}</table>`:'<div class="sub">none</div>'}</div>
- <div class="section"><h3>Addresses not in the map (${outside.size})</h3><div class="help">Seen in the logs, but no event in the scanned code has this value: built at run time, from another service, or missed by the scan.</div>
- ${outside.size?`<div class="freach">${[...outside].sort().map(a=>`<code>${esc(a)}</code>`).join('')}</div>`:'<div class="sub">none</div>'}</div>`:''}
- <div class="section"><h3>Messages (${fmtN(pats.length)} patterns)</h3><div class="help">Messages of the levels in LOG_PATTERN_LEVELS, grouped: numbers, ids and quoted text become placeholders.</div>
+ ${L.hops.length?`${lsec('never')}<h3>Events never seen in the logs (${never.length})</h3></summary><div class="help">No hop in the logs read has their value as address. Unused, or not used during the period the logs cover.</div>
+ ${never.length?`<table>${never.map(n=>`<tr><td><span class="row">${ic(n)}<span class="nm" data-id="${esc(n.id)}">${nameHtml(n)}</span></span></td><td><code>${esc(n.value)}</code></td><td>${n.file?link(n.file,n.abs,n.line):''}</td></tr>`).join('')}</table>`:'<div class="sub">none</div>'}</details>
+ ${lsec('outside')}<h3>Addresses not in the map (${outside.size})</h3></summary><div class="help">Seen in the logs, but no event in the scanned code has this value: built at run time, from another service, or missed by the scan.</div>
+ ${outside.size?`<div class="freach">${[...outside].sort().map(a=>`<code>${esc(a)}</code>`).join('')}</div>`:'<div class="sub">none</div>'}</details>`:''}
+ ${lsec('msgs')}<h3>Messages (${fmtN(pats.length)} patterns)</h3></summary><div class="help">Messages of the levels in LOG_PATTERN_LEVELS, grouped: numbers, ids and quoted text become placeholders.</div>
  ${pats.length?`<table class="ltab"><tr><th>Level</th><th>Message</th><th class="num">Count</th><th>First seen</th></tr>${pats.slice(0,300).map(p=>`<tr><td><span class="lvl lv-${esc(p.level)}">${esc(p.level)}</span></td><td><code title="${esc(p.ex)}">${esc(p.text)}</code>${p.exc?`<div class="sub">${esc(p.exc)}</div>`:''}</td><td class="num">${fmtN(p.n)}</td><td>${logLoc(p.file,p.line)}</td></tr>`).join('')}</table>
- ${pats.length>300?`<div class="sub">showing the 300 most frequent</div>`:''}${L.patOver?`<div class="sub">${fmtN(L.patOver)} more records had too many different messages to keep</div>`:''}`:'<div class="sub">none</div>'}</div>
- <div class="section"><h3>Rules (${L.rules.length})</h3><div class="help">LOG_RULES in the CONFIG of the script.</div>
- ${L.rules.length?`<table class="ltab"><tr><th>Rule</th><th class="num">Count</th><th>Example</th></tr>${L.rules.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="sub"><code>${esc(r.re)}</code></div></td><td class="num">${fmtN(r.n)}</td><td>${r.n?`<code>${esc(r.ex)}</code><div>${logLoc(r.file,r.line)}</div>`:''}</td></tr>`).join('')}</table>`:'<div class="sub">none</div>'}</div>`;
+ ${pats.length>300?`<div class="sub">showing the 300 most frequent</div>`:''}${L.patOver?`<div class="sub">${fmtN(L.patOver)} more records had too many different messages to keep</div>`:''}`:'<div class="sub">none</div>'}</details>
+ ${lsec('rules')}<h3>Rules (${L.rules.length})</h3></summary><div class="help">LOG_RULES in the CONFIG of the script.</div>
+ ${L.rules.length?`<table class="ltab"><tr><th>Rule</th><th class="num">Count</th><th>Example</th></tr>${L.rules.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="sub"><code>${esc(r.re)}</code></div></td><td class="num">${fmtN(r.n)}</td><td>${r.n?`<code>${esc(r.ex)}</code><div>${logLoc(r.file,r.line)}</div>`:''}</td></tr>`).join('')}</table>`:'<div class="sub">none</div>'}</details>`;
+ $('#detail').querySelectorAll('details.lsec').forEach(d=>d.addEventListener('toggle',()=>{LOPEN[d.dataset.sec]=d.open;}));
  const lq=$('#lq');if(lq){lq.oninput=()=>{logQ=lq.value;const p=lq.selectionStart;drawLogs();const l2=$('#lq');l2.focus();l2.setSelectionRange(p,p);};
-  $('#lsort').onchange=e=>{logSort=e.target.value;drawLogs();};}
+  $('#detail').querySelectorAll('th.hsort').forEach(t=>t.onclick=()=>{const k=t.dataset.k;
+   if(k===logSort)logDesc=!logDesc;else{logSort=k;logDesc=!!HOPSORT[k][1];}
+   const y=$('#detail').scrollTop;drawLogs();$('#detail').scrollTop=y;});}
  const lt=$('#lthr');if(lt)lt.onchange=e=>{lifeThr=+e.target.value;const y=$('#detail').scrollTop;drawLogs();$('#detail').scrollTop=y;};}
 // ---- observed lifecycles: hops linked by timing (see LOG_LINK_WINDOW). A link A -> B means "B was
 // sent by A's receiver while A waited for its reply"; its strength is the share of A's runs that
@@ -2188,9 +2201,9 @@ function lifeHtml(L){const H=L.hops,kids=new Map(),strong=new Set();
   return out;};
  const body=roots.length?`<ul class="tree">${roots.slice(0,100).map(i=>`<li><details${roots.length<=10?' open':''}><summary>${hopLine(H[i-1])}</summary><ul>${node(i,new Set([i]))}</ul></details></li>`).join('')}</ul>${roots.length>100?`<div class="sub">showing the 100 busiest of ${roots.length}</div>`:''}`
   :`<div class="sub">${L.links.length?'No link this strong: lower the threshold.':'No hop was sent while another one was waiting for its reply.'}</div>`;
- return `<div class="section"><h3>Observed lifecycles</h3>
+ return `${lsec('life')}<h3>Observed lifecycles<span class="wip" title="Work in progress: links are guessed from timing and may be wrong">WIP</span></h3></summary>
  <div class="help">Hops chained by timing: a hop is the child of the latest hop its sender received and has not replied to yet. The % is how often the parent was followed by it; <b>in code ✓</b> / <b>not in code</b> compares with the map.</div>
- <div class="toolbar"><span class="sub">links followed in at least</span><select id="lthr">${[[0.9,'90%'],[0.5,'50%'],[0.2,'20%'],[0.05,'5%'],[0,'any']].map(([v,t])=>`<option value="${v}" ${v===lifeThr?'selected':''}>${t}</option>`).join('')}</select><span class="sub">of the parent's runs · ${fmtN(L.links.length)} links in all</span></div>${body}</div>`;}
+ <div class="toolbar"><span class="sub">links followed in at least</span><select id="lthr">${[[0.9,'90%'],[0.5,'50%'],[0.2,'20%'],[0.05,'5%'],[0,'any']].map(([v,t])=>`<option value="${v}" ${v===lifeThr?'selected':''}>${t}</option>`).join('')}</select><span class="sub">of the parent's runs · ${fmtN(L.links.length)} links in all</span></div>${body}</details>`;}
 renderList();fromHash();
 </script></body></html>
 EOF_HTML_TAIL
