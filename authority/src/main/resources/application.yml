@@ -5,7 +5,8 @@ server:
 
 spring:
   application:
-    name: demo
+    # Also the name other modules find it by in service-discovery
+    name: authority
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/demo}
     username: ${DB_USERNAME:demo}
@@ -18,6 +19,20 @@ spring:
   jackson:
     # Leaves null fields (e.g. the password, never returned) out of responses
     default-property-inclusion: non_null
+
+eureka:
+  client:
+    # Set to false to run without service-discovery
+    enabled: ${DISCOVERY_ENABLED:true}
+    service-url:
+      defaultZone: ${DISCOVERY_URL:http://${DISCOVERY_USERNAME:discovery}:${DISCOVERY_PASSWORD:}@localhost:8761/eureka/}
+  instance:
+    # Links published to the registry. The heartbeat tells whether the module is alive.
+    home-page-url-path: ${server.servlet.context-path}/
+    status-page-url-path: ${server.servlet.context-path}${springdoc.swagger-ui.path}
+    health-check-url-path: ""
+    metadata-map:
+      context-path: ${server.servlet.context-path}
 
 authority:
   jwt:
