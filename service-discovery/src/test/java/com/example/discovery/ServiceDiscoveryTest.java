@@ -8,6 +8,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -20,8 +21,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -35,6 +37,7 @@ class ServiceDiscoveryTest {
     private static final AtomicReference<String> RECEIVED = new AtomicReference<>();
     private static final AtomicReference<String> AUTHORIZATION = new AtomicReference<>();
     private static final HttpServer OTHER_DISCOVERY = startOtherDiscovery();
+    private static final String INSTANCE = "/api/v1/registry/authority/auth-1";
 
     @Autowired
     private TestRestTemplate http;
@@ -57,14 +60,20 @@ class ServiceDiscoveryTest {
     void registeringAndReadingNeedTheAccount() {
         assertThat(http.getForEntity("/api/v1/registry", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(http.postForEntity("/eureka/apps/AUTHORITY", registration(), String.class).getStatusCode())
+        assertThat(register(http, "http://auth-host:8080"))
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void anAddressThatIsNotHttpIsRefused() {
+        assertThat(register(http.withBasicAuth("discovery", "test-password"), "auth-host:8080"))
+                .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
     void aRegisteredModuleIsReadableAndSharedEvenIfAnotherPublisherFails() {
         TestRestTemplate account = http.withBasicAuth("discovery", "test-password");
-        assertThat(account.postForEntity("/eureka/apps/AUTHORITY", registration(), String.class).getStatusCode())
+        assertThat(register(account, "http://auth-host:8080"))
                 .isEqualTo(HttpStatus.NO_CONTENT);
 
         assertThat(account.getForObject("/api/v1/registry", String.class)).contains(
@@ -74,20 +83,14 @@ class ServiceDiscoveryTest {
         sharing.share();
         assertThat(RECEIVED.get()).contains("\"service\":\"authority\"", "\"url\":\"http://auth-host:8080\"");
         assertThat(AUTHORIZATION.get()).isEqualTo("Bearer other-discovery");
+
+        account.delete(INSTANCE);
+        assertThat(account.getForObject("/api/v1/registry", String.class)).contains("\"instances\":[]");
     }
 
-    private static HttpEntity<String> registration() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        return new HttpEntity<>("""
-                {"instance": {
-                  "instanceId": "auth-1", "app": "AUTHORITY", "hostName": "auth-host", "ipAddr": "10.0.0.1",
-                  "vipAddress": "authority", "status": "UP",
-                  "port": {"$": 8080, "@enabled": "true"}, "securePort": {"$": 443, "@enabled": "false"},
-                  "dataCenterInfo": {
-                    "@class": "com.netflix.appinfo.InstanceInfo$DefaultDataCenterInfo", "name": "MyOwn"},
-                  "metadata": {"context-path": "/authority"}
-                }}""", headers);
+    private static HttpStatusCode register(TestRestTemplate client, String url) {
+        Map<String, Object> registration = Map.of("url", url, "metadata", Map.of("context-path", "/authority"));
+        return client.exchange(INSTANCE, HttpMethod.PUT, new HttpEntity<>(registration), String.class).getStatusCode();
     }
 
     private static HttpServer startOtherDiscovery() {

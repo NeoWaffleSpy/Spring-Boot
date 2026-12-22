@@ -6,26 +6,13 @@ spring:
     name: service-discovery
 
 discovery:
-  # Modules use these to register, other discoveries to read the registry
+  # Modules use these to register and find each other, other discoveries to read the registry
   username: ${DISCOVERY_USERNAME:discovery}
   password: ${DISCOVERY_PASSWORD:}
+  # Modules register again every 30s: one that stops doing it is forgotten after this
+  expiry: 90s
   sharing:
     # Other discoveries can always read GET /api/v1/registry.
     # To also send it to one, set DISCOVERY_SHARING_URL (and DISCOVERY_SHARING_AUTHORIZATION,
     # the Authorization header it expects, if any).
     interval: 30s
-
-eureka:
-  client:
-    # This is the registry itself: it doesn't register anywhere
-    register-with-eureka: false
-    fetch-registry: false
-    service-url:
-      # If the other discovery is a Eureka server, its URL(s) here: registrations are then replicated to it.
-      # The default is this server, which it skips because the host is instance.hostname below.
-      defaultZone: ${EUREKA_PEERS:http://localhost:${server.port}/eureka/}
-  instance:
-    hostname: ${DISCOVERY_HOST:localhost}
-  server:
-    # With only a few modules, self-preservation would keep a dead one listed (and shared) as UP
-    enable-self-preservation: false

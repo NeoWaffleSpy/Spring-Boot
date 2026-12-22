@@ -20,19 +20,14 @@ spring:
     # Leaves null fields (e.g. the password, never returned) out of responses
     default-property-inclusion: non_null
 
-eureka:
-  client:
-    # Set to false to run without service-discovery
-    enabled: ${DISCOVERY_ENABLED:true}
-    service-url:
-      defaultZone: ${DISCOVERY_URL:http://${DISCOVERY_USERNAME:discovery}:${DISCOVERY_PASSWORD:}@localhost:8761/eureka/}
-  instance:
-    # Links published to the registry. The heartbeat tells whether the module is alive.
-    home-page-url-path: ${server.servlet.context-path}/
-    status-page-url-path: ${server.servlet.context-path}${springdoc.swagger-ui.path}
-    health-check-url-path: ""
-    metadata-map:
-      context-path: ${server.servlet.context-path}
+discovery:
+  # Set to false to run without service-discovery
+  enabled: ${DISCOVERY_ENABLED:true}
+  url: ${DISCOVERY_URL:http://localhost:8761}
+  username: ${DISCOVERY_USERNAME:discovery}
+  password: ${DISCOVERY_PASSWORD:}
+  # Where other modules reach this one. Empty: http://<machine name>:<port>
+  instance-url: ${INSTANCE_URL:}
 
 authority:
   jwt:

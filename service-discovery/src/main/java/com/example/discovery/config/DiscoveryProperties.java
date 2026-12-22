@@ -7,12 +7,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
-/** Settings under {@code discovery.*} in application.yml. */
+/**
+ * Settings under {@code discovery.*} in application.yml.
+ *
+ * @param expiry how long an instance stays listed without registering again
+ */
 @Validated
 @ConfigurationProperties(prefix = "discovery")
 public record DiscoveryProperties(
         @NotBlank String username,
         @NotBlank String password,
+        @DefaultValue("90s") Duration expiry,
         @DefaultValue Sharing sharing) {
 
     /**

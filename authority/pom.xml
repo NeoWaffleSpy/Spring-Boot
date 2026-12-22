@@ -73,10 +73,10 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Registers this module with service-discovery -->
+        <!-- Its DiscoveryClient is how this module finds the others through service-discovery -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
+            <artifactId>spring-cloud-starter</artifactId>
         </dependency>
 
         <!-- Persistence -->

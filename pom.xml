@@ -29,8 +29,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
         <spring-boot.version>3.5.5</spring-boot.version>
-        <!-- 2025.0.0 is the release train of the 4.3.0 artifacts (spring-cloud-starter, Eureka) -->
-        <spring-cloud.version>2025.0.0</spring-cloud.version>
+        <!-- 4.3.0 goes with Spring Boot 3.5 -->
+        <spring-cloud-starter.version>4.3.0</spring-cloud-starter.version>
 
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
     </properties>
@@ -39,10 +39,8 @@
         <dependencies>
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-dependencies</artifactId>
-                <version>${spring-cloud.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
+                <artifactId>spring-cloud-starter</artifactId>
+                <version>${spring-cloud-starter.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

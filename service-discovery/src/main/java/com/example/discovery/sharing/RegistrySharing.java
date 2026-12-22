@@ -1,6 +1,6 @@
 package com.example.discovery.sharing;
 
-import com.example.discovery.registry.RegistryReader;
+import com.example.discovery.registry.InstanceRegistry;
 import com.example.discovery.registry.RegistrySnapshot;
 import java.util.List;
 import org.slf4j.Logger;
@@ -14,11 +14,11 @@ public class RegistrySharing {
 
     private static final Logger log = LoggerFactory.getLogger(RegistrySharing.class);
 
-    private final RegistryReader reader;
+    private final InstanceRegistry registry;
     private final List<RegistryPublisher> publishers;
 
-    public RegistrySharing(RegistryReader reader, List<RegistryPublisher> publishers) {
-        this.reader = reader;
+    public RegistrySharing(InstanceRegistry registry, List<RegistryPublisher> publishers) {
+        this.registry = registry;
         this.publishers = publishers;
     }
 
@@ -27,7 +27,7 @@ public class RegistrySharing {
         if (publishers.isEmpty()) {
             return;
         }
-        RegistrySnapshot snapshot = reader.read();
+        RegistrySnapshot snapshot = registry.read();
         for (RegistryPublisher publisher : publishers) {
             try {
                 publisher.publish(snapshot);
